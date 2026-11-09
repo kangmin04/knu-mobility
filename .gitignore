@@ -1,0 +1,24 @@
+# ROS2 colcon 빌드 산출물
+**/build/
+**/install/
+**/log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 환경변수/비밀값
+.env
+*.env
+!*.env.example
+
+# 외부(동아리) 세미나 자료 - 저작권/용량 문제로 제외
+자율주행 세미나/
+
+# OS / 에디터
+.DS_Store
+.vscode/
+.idea/
