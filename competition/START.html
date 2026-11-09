@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>자율주행 대회 · 참가자 문제 파일</title><style>
+body{font:16px/1.75 "Malgun Gothic","Noto Sans KR",sans-serif;color:#17283c;background:#f3f5f8;margin:0}
+main{max-width:1080px;margin:auto;padding:36px 42px 70px;background:white}h1{font-size:30px;line-height:1.4}
+h2{font-size:22px;margin-top:38px;border-bottom:2px solid #dbe5ee;padding-bottom:7px}h3{font-size:18px}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:14px}th,td{border:1px solid #d4dde7;padding:10px;vertical-align:top}
+th{background:#eaf0f6;text-align:left}code{background:#edf2f7;padding:2px 5px;word-break:break-word}
+pre{background:#17283c;color:#edf6ff;padding:18px;overflow:auto;line-height:1.6}pre code{background:none;color:inherit}
+a{color:#125d9a}nav{display:flex;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #ddd}
+.note{background:#edf5fd;border-left:4px solid #3679ac;padding:14px 18px}.key{background:#fff3dc;border-left:4px solid #bc8430;padding:14px 18px}
+.meta{color:#566779;font-size:14px}li{margin:5px 0}@media print{body{background:white;font-size:11pt}main{padding:0;max-width:none}
+nav{display:none}table{font-size:9pt}tr{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap;background:#eee;color:#111}}
+@page{size:A4;margin:16mm}
+</style></head><body><main><nav><a href="START.html">처음 읽기</a><a href="docs/problem1.html">Problem 1</a><a href="docs/problem2.html">Problem 2</a></nav><h1>자율주행 대회 · 참가자 문제 파일</h1><p>Problem 1·2의 문제 설명과 참가자용 스켈레톤 코드입니다.
+작업할 문제·환경·ROS2 배포판 폴더 하나를 선택하고 그 폴더의 README.md부터 읽으세요.</p>
+<pre>problem1_picarx/
+  simulation/{humble,jazzy}/  Gazebo 카메라 주행
+  real/{humble,jazzy}/        PiCar-X 실차 카메라 주행
+problem2_obstacle/
+  {humble,jazzy}/             Gazebo LiDAR 장애물 회피
+docs/problem1.html           문제1 상황·입력·미션·종료 조건
+docs/problem2.html           문제2 상황·입력·미션·종료 조건</pre>
+<p>두 시뮬레이션 모두 Gazebo입니다. 초기 스켈레톤은 정지하며 학생 TODO를 구현해야 움직입니다.
+Problem 1의 controller.py는 시뮬·실차에서 공통입니다. 환경에 맞는 영상 보정은 필요합니다.</p>
+<p>Problem 1의 race_sim은 빨간 출발선이 있는 본경기 전용입니다.
+코스 기하·바퀴 판정·카메라 투영·월드 생성·ROS2 입출력을 각각 분리했습니다.</p>
+<p>문제의 속도·시간 제한, 수정 가능 파일, 본선 입력 교체 조건은 유지합니다.
+발표 평가표·배점·성적 합산·기록 양식·운영자 정답은 포함하지 않았습니다.</p>
+<p>Humble: Ubuntu22.04·Gazebo Fortress. Jazzy: Ubuntu24.04·Gazebo Harmonic.</p></main></body></html>

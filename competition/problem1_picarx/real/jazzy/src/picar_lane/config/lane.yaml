@@ -1,0 +1,20 @@
+camera:
+  ros__parameters:
+    camera: 0
+    width: 640
+    height: 480
+    format: BGR888
+    role: video
+    FrameDurationLimits: [66667, 66667]
+picar_driver:
+  ros__parameters:
+    hardware: false
+    camera_pan_deg: -5.0
+    camera_tilt_deg: 43.0
+    timeout: 0.4
+    lane_grace: 0.0
+    auto_resume_on_lane_return: false
+    max_power: 100.0
+    max_angle: 25.0
+    steering_servo_sign: 1.0
+    steering_center_deg: 0.0

@@ -1,0 +1,20 @@
+{
+  "image_size": [
+    320,
+    240
+  ],
+  "ground_view": {
+    "far_m": 0.77,
+    "near_m": 0.154,
+    "half_width_m": 0.2346666667
+  },
+  "lookahead_m": 0.2,
+  "lane": {
+    "black_max": 130,
+    "bev_top": 0.3333333333,
+    "bev_bottom": 0.5833333333,
+    "bev_top_half_width": 0.1,
+    "bev_bottom_half_width": 0.5,
+    "lane_width_cm": 30.0
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "allowed_existing_files": [
+    "src/obstacle_course/obstacle_course/student/perception.py",
+    "src/obstacle_course/obstacle_course/student/planner.py",
+    "src/obstacle_course/obstacle_course/student/controller.py"
+  ],
+  "allowed_new_modules": [
+    "src/obstacle_course/obstacle_course/student/*.py (except __init__.py)"
+  ],
+  "organizer_replaceable_inputs": [
+    "src/obstacle_course/config/map.json",
+    "src/obstacle_course/config/obstacle.clear.json",
+    "src/obstacle_course/config/obstacle.full.json",
+    "src/obstacle_course/config/obstacle.partial-left.json",
+    "src/obstacle_course/config/obstacle.partial-right.json",
+    "src/obstacle_course/config/obstacle.mixed.json",
+    "src/obstacle_course/config/obstacle.json"
+  ],
+  "students_may_modify_official_inputs": false,
+  "different_final_map_and_obstacle_required": true,
+  "provided_files_sha256": "PROVIDED_FILES.sha256",
+  "simulator_max_linear_mps": 0.5,
+  "problem1_max_power": null,
+  "safety_bypass_forbidden": true,
+  "official_launch_conditions_operator_only": true
+}

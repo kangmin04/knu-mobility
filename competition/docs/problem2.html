@@ -1,0 +1,54 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Problem 2 · LiDAR 고정 장애물 회피</title><style>
+body{font:16px/1.75 "Malgun Gothic","Noto Sans KR",sans-serif;color:#17283c;background:#f3f5f8;margin:0}
+main{max-width:1080px;margin:auto;padding:36px 42px 70px;background:white}h1{font-size:30px;line-height:1.4}
+h2{font-size:22px;margin-top:38px;border-bottom:2px solid #dbe5ee;padding-bottom:7px}h3{font-size:18px}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:14px}th,td{border:1px solid #d4dde7;padding:10px;vertical-align:top}
+th{background:#eaf0f6;text-align:left}code{background:#edf2f7;padding:2px 5px;word-break:break-word}
+pre{background:#17283c;color:#edf6ff;padding:18px;overflow:auto;line-height:1.6}pre code{background:none;color:inherit}
+a{color:#125d9a}nav{display:flex;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #ddd}
+.note{background:#edf5fd;border-left:4px solid #3679ac;padding:14px 18px}.key{background:#fff3dc;border-left:4px solid #bc8430;padding:14px 18px}
+.meta{color:#566779;font-size:14px}li{margin:5px 0}@media print{body{background:white;font-size:11pt}main{padding:0;max-width:none}
+nav{display:none}table{font-size:9pt}tr{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap;background:#eee;color:#111}}
+@page{size:A4;margin:16mm}
+</style></head><body><main><nav><a href="../START.html">처음 읽기</a><a href="../docs/problem1.html">Problem 1</a><a href="../docs/problem2.html">Problem 2</a></nav><h1>Problem 2 · LiDAR 고정 장애물 회피</h1><h2>Problem 2 · 공개 지도에서 비공개 고정 박스 회피</h2>
+<h3>출발 상황</h3>
+<p>차동구동 로봇이 map.json의 출발 칸 중심에서 동쪽을 향해 정지해 있습니다.
+지도에는 벽·통로·출발점·목표점이 있고 정답 경로는 없습니다.
+통로에는 지도에 표시되지 않은 고정 박스가 놓일 수 있습니다.</p>
+<h3>제공되는 것과 제공되지 않는 것</h3>
+<p>학생에게 공개 map.json, 목표점, /scan, /odom, /clock을 제공합니다.
+/odom은 현재 시뮬레이터의 실제 위치·방향을 제공하는 오차 없는 모의 입력입니다.
+위치 추정은 이번 과제가 아닙니다. /scan은 로봇 주변을 측정하는 LiDAR 데이터입니다.</p>
+<p>obstacle.json은 운영자가 박스를 배치하는 환경 입력입니다. 본선 박스의 정답 좌표나 이 파일을
+학생 알고리즘 입력으로 제공하지 않습니다. 학생은 LiDAR로 박스·벽을 구분하고 통과 가능한 공간을 판단합니다.
+회차 중 박스는 고정되어 있고 이동 장애물과 개폐문은 없습니다.</p>
+<h3>마주칠 수 있는 상황</h3>
+<ul><li>박스가 없는 통로: 공개 지도 경로를 안정적으로 주행합니다.</li>
+<li>통로 전체 차단: 막힌 길로 밀고 들어가지 않고 다른 연결로 우회합니다.</li>
+<li>통로 일부 차단: 실제 차체가 지나갈 여유가 있으면 남은 공간을 통과합니다.
+필수 통로를 칸 전체 차단으로 잘못 처리하면 목표에 도달할 수 없습니다.</li>
+<li>복합 배치: 부분 통과와 다른 통로 우회를 같은 코드로 처리합니다.</li></ul>
+<h3>참가팀이 해야 할 일</h3>
+<ol><li>LiDAR 유효값과 스캔 시각 위치를 사용해 관측한 장애물·빈 공간을 갱신합니다.</li>
+<li>공개 벽과 관측 장애물에 차체 크기·안전 여유를 반영합니다.</li>
+<li>목표까지 경로를 계획하고 새 장애물이 경로를 막으면 재계획합니다.</li>
+<li>경로 추종·감속·정지·재출발을 수행하고 목표에서 전진·회전 요청을0으로 유지합니다.</li></ol>
+<p>A*·VFH·DWA 등 알고리즘 선택은 자유입니다. 전역·지역 노드를 별도로 추가하거나 위치 추정을 구현할 의무는 없습니다.
+기존 perception.py·planner.py·controller.py의 TODO와 ROS2 연결을 구현합니다.</p>
+<h3>본선 입력과 일반화 요구</h3>
+<p class="note"><b>연습과 다른 map.json·obstacle.json으로 평가합니다. 동일 제출 코드가 지도와 배치 교체 후에도 동작해야 합니다.</b>
+지도 크기·칸 간격·통로 연결·출발·목표·배열 크기는 입력에서 읽어야 합니다. 연습 전용 정답 경로나 박스 위치를 하드코딩하지 않습니다.</p>
+<p>본선은 제공 JSON 스키마 범위에서 차량이 통과할 수 있고 목표에 도달 가능한 지도·배치로 검증합니다.
+학생은 공식 파일 내용을 변조할 수 없고, 운영자는 공식 입력을 배포·교체하거나 경로를 지정할 수 있습니다.
+map_path와 scenario_path 인자가 이를 지원합니다.</p>
+<h3>미션 수행·실패 조건</h3>
+<p>목표 반경0.22m 이내에서 선속도0.025m/s 미만을1초 유지하면 미션 수행입니다.
+회차 제한은 시뮬레이션 시간240초이고, 결과 JSON이 나오지 않는 학생 실행 오류는 미션 미달성로 별도 기록합니다.
+충돌은 접촉 센서로0.5초 간격 집계하며 지속 접촉은 반복됩니다.</p>
+
+<h3>속도와 학생 코드</h3><p>전진 상한은0.5m/s, 회전 상한은±1.8rad/s입니다.
+센서·요청이0.5초 이상 지연되면 제공 안전 노드가 정지합니다.
+student/perception.py·planner.py·controller.py의 TODO를 구현합니다.
+설치·실행·토픽 안내는 선택한 작업 폴더의 README.md를 확인하세요.</p>
+<h3>연습 배치</h3><p>clear, full, partial-left, partial-right, mixed를 제공합니다.
+이동 장애물이나 개폐문은 없습니다.</p><p><a href="problem2_inputs.md">지도·장애물 JSON 파일 형식과 실행 명령</a></p></main></body></html>

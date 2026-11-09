@@ -1,0 +1,17 @@
+{
+  "allowed_existing_files": [
+    "src/race_student/race_student/controller.py",
+    "src/race_student/race_student/figure_eight.json"
+  ],
+  "allowed_new_modules": [
+    "src/race_student/race_student/student_*.py"
+  ],
+  "organizer_replaceable_inputs": [],
+  "students_may_modify_official_inputs": false,
+  "different_final_map_and_obstacle_required": false,
+  "provided_files_sha256": "PROVIDED_FILES.sha256",
+  "simulator_max_linear_mps": 0.5,
+  "problem1_max_power": 100,
+  "safety_bypass_forbidden": true,
+  "official_launch_conditions_operator_only": true
+}

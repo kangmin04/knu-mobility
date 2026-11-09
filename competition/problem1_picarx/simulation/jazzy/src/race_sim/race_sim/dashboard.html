@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FIRST LAP · ROS 2 입문 자율주행</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,'Malgun Gothic',sans-serif;background:#0c1420;color:#edf2f7}*{box-sizing:border-box}body{max-width:1320px;margin:auto;padding:30px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}.eyebrow{font-size:12px;letter-spacing:.18em;color:#73d7bc}h1{font-size:34px;margin:8px 0}p{color:#a8b6c8;line-height:1.6}main{display:grid;grid-template-columns:1fr 350px;gap:20px}.card{background:#152131;border:1px solid #29394f;border-radius:16px;padding:22px}canvas{width:100%;height:auto;background:#101b27;border-radius:10px}h2{font-size:17px;margin:0 0 16px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}.metric{background:#192a3c;border-radius:10px;padding:16px}.value{font-size:30px;font-weight:650;margin-top:8px}.label{font-size:12px;color:#a8b6c8}img{width:100%;border-radius:8px;border:1px solid #29394f}.pill{background:#244638;color:#83e8c8;padding:8px 12px;border-radius:24px;font-size:13px}ol{padding-left:20px;color:#b9c7d8;line-height:2}.done{color:#73d7bc}.event{font-size:13px;border-top:1px solid #29394f;padding:9px 0}#offline{color:#ffce76}footer{color:#75889f;font-size:12px;margin-top:16px}code{color:#9bc6ff}@media(max-width:850px){main{grid-template-columns:1fr}body{padding:16px}.metrics{gap:6px}.metric{padding:12px}.value{font-size:24px}}
+</style>
+<header><div><div class="eyebrow">ROS 2 DRIVING RACE</div><h1 id="course-name">첫 바퀴</h1><p id="course-summary">시뮬레이터에 연결하고 있습니다.</p></div><span class="pill" id="backend">연결 중</span></header>
+<div id="offline" role="status"></div>
+<div class="metrics"><div class="metric"><div class="label">주행 바퀴 수</div><div class="value" id="laps">—</div></div><div class="metric"><div class="label" id="time-label">경과 시간</div><div class="value" id="time">—</div></div><div class="metric"><div class="label">현재 속도</div><div class="value" id="speed">—</div></div></div>
+<main><section class="card"><h2 id="map-caption">대회 코스</h2><canvas id="map" width="900" height="620" aria-label="차량 위치와 코스"></canvas><div id="lane-panel" hidden><h2>OpenCV 차선 검출 · 조향 결과 / 이진 마스크</h2><img id="lane-image" alt="검출한 경계와 차로 중앙 표시"><p class="label">노란 점: 검출한 경계 · 초록 점: 차로 중앙 · 파란 선: 영상 중앙 · 오른쪽 흰색: OpenCV가 검출한 검은 선<br><span id="lane-state"></span></p></div><p id="status">시뮬레이터 연결을 기다립니다.</p><div id="events"></div></section><aside><section class="card"><h2>카메라 · 320 × 240 BGR</h2><img id="camera" alt="합성 카메라 영상"><p id="camera-description"></p><h2>미션</h2><ol id="missions"></ol><h2>참가자가 바꿀 곳</h2><p><code>race_student/controller.py</code><br>① 조향 각도 ② 모터 출력<br><span id="vision-task">③ 좌우 선택 ④ 빨간 선 검출 ⑤ 바퀴 수 계산</span></p><p class="label">skeleton이 움직이지 않는 것은 정상입니다. TODO를 채우고 다시 실행하세요.</p></section></aside></main>
+<footer>교육용 시뮬레이터 · 본경기 제어 입력은 카메라 영상 · 중단/다시 시작: 실행 터미널 Ctrl+C 후 재실행</footer>
+<script>
+const canvas = document.querySelector('#map');
+const ctx = canvas.getContext('2d');
+const trail = [];
+let previousTime = 0;
+const text = (id,value) => document.getElementById(id).textContent = value;
+
+function draw(course,race) {
+  const bounds = course.bounds;
+  const scale = Math.min(780/(bounds[2]-bounds[0]),500/(bounds[3]-bounds[1]));
+  const ox = 450-(bounds[0]+bounds[2])*scale/2;
+  const oy = 310+(bounds[1]+bounds[3])*scale/2;
+  const xy = p => [ox+p[0]*scale,oy-p[1]*scale];
+  const path = (points,width,color,fill=null) => {
+    ctx.beginPath();
+    points.forEach((p,i) => i ? ctx.lineTo(...xy(p)) : ctx.moveTo(...xy(p)));
+    if (fill) { ctx.fillStyle=fill; ctx.fill(); }
+    ctx.lineWidth=width; ctx.strokeStyle=color;
+    ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+  };
+  ctx.clearRect(0,0,900,620);
+  ctx.fillStyle='#e5e7e5'; ctx.fillRect(0,0,900,620);
+  course.boundaries.forEach((points,i) => path(points,Math.max(2,.012*scale),'#20242b',i?'#e1e2df':'#fafaf6'));
+  const marker=course.lap_marker;
+  const [mx,my]=marker.center;
+  const yaw=marker.yaw||0;
+  const dx=Math.cos(yaw)*marker.length/2,dy=Math.sin(yaw)*marker.length/2;
+  path([[mx-dx,my-dy],[mx+dx,my+dy]],Math.max(3,marker.width*scale),'#ff2525');
+  ctx.font='bold 16px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#8b959a';
+  for (const [label,x] of [['LEFT',-.6],['RIGHT',.6]]) ctx.fillText(label,...xy([x,0]));
+  ctx.fillStyle='#b92626'; const caption=xy([mx,my]);
+  ctx.fillText('START / LAP',caption[0],caption[1]+40);
+  if (race.elapsed<previousTime) trail.length=0;
+  previousTime=race.elapsed;
+  if (!trail.length || Math.hypot(race.pose[0]-trail.at(-1)[0],race.pose[1]-trail.at(-1)[1])>.012) trail.push(race.pose.slice(0,2));
+  if (trail.length>3500) trail.shift();
+  path(trail,2,'#18a89399');
+  const size=.09*scale;
+  ctx.save(); ctx.translate(...xy(race.pose)); ctx.rotate(-race.pose[2]);
+  ctx.fillStyle='#2bc3a1'; ctx.fillRect(-size,-size*.7,2*size,1.4*size);
+  ctx.fillStyle='#102b36'; ctx.fillRect(size*.3,-size*.5,size*.55,size); ctx.restore();
+}
+
+function describe(course,race) {
+  text('course-name',course.name);
+  text('course-summary','우2·좌2 · 빨간 출발선 통과 기준 4바퀴 주행');
+  text('time-label','경과 시간 / '+course.time_limit+'초');
+  text('map-caption','본경기 코스 · 검은 경계선 사이 30cm · '+race.laps_completed+'/4바퀴');
+  text('camera-description','카메라로 도로 경계와 빨간 출발선을 검출합니다. 출발은0바퀴이며 루프 주행 후 재통과를 셉니다.');
+  text('vision-task','③ 좌우 선택 ④ 빨간 선 검출 ⑤ 바퀴 수 계산 ⑥ 정지 판단');
+  const missions=document.querySelector('#missions'); missions.replaceChildren();
+  for (let i=0;i<4;i++) {
+    const branch=race.branch_choices[i];
+    const li=document.createElement('li');
+    li.textContent=(i+1)+'바퀴 · '+(branch?(branch==='right'?'오른쪽':'왼쪽')+' 루프 → 빨간 선 통과':'좌우 선택');
+    if (i<race.laps_completed) li.className='done';
+    missions.append(li);
+  }
+}
+
+async function poll() {
+  try {
+    const response=await fetch('/api/state',{cache:'no-store'});
+    if (!response.ok) throw Error();
+    const state=await response.json();
+    if (!state.race) throw Error();
+    const race=state.race;
+    text('offline',''); text('backend','ROS 2 + Gazebo');
+    text('laps',race.laps_completed+' / 4');
+    text('time',race.elapsed.toFixed(1)+' s'); text('speed',race.speed.toFixed(2)+' m/s');
+    text('status',({running:'주행 중',finished:'4바퀴 주행',failed:'종료'})[race.status]);
+    describe(state.course,race); draw(state.course,race);
+    document.querySelector('#camera').src='/camera.jpg?t='+Date.now();
+    if (state.lane_debug) {
+      document.querySelector('#lane-panel').hidden=false;
+      text('lane-state',race.status==='running'?'주행 중 검출 화면':'마지막 주행 프레임');
+      const lane=document.querySelector('#lane-image');
+      if (race.status==='running'||!lane.getAttribute('src')) lane.src='/lane.jpg?t='+Date.now();
+    }
+    const list=document.querySelector('#events'); list.replaceChildren();
+    for (const event of race.events.slice(-5).reverse()) {
+      const row=document.createElement('div'); row.className='event';
+      row.textContent=event.time.toFixed(1)+'s · '+event.message; list.append(row);
+    }
+  } catch {
+    text('offline','시뮬레이터 연결이 끊겼습니다. 실행 터미널을 확인하세요.');
+  }
+  setTimeout(poll,200);
+}
+poll();
+</script></html>

@@ -1,0 +1,56 @@
+{
+  "id": "arena",
+  "name": "본경기 · 중앙 분기 4바퀴",
+  "source": "시뮬레이션과 실차 병행 검토 / 2026-10-11 / KakaoTalk_20261011_180721552_02.jpg",
+  "dimension_note": "차로 폭 0.30m는 사용자 확인값. 전체 길이와 회전반경은 사진 형상을 바탕으로 한 조정 가능한 근사값.",
+  "road_width": 0.3,
+  "car_radius": 0.11,
+  "vehicle_scale": 0.4,
+  "start": [
+    0.0,
+    0.0,
+    1.5707963267948966
+  ],
+  "bounds": [
+    -1.65,
+    -1.85,
+    1.65,
+    1.85
+  ],
+  "geometry": {
+    "turn_radius": 0.6,
+    "half_straight": 0.8
+  },
+  "lap_count": 4,
+  "max_speed": 0.5,
+  "max_yaw_rate": 1.5,
+  "time_limit": 300.0,
+  "checkpoint_radius": 0.1,
+  "lap_marker": {
+    "center": [
+      0.0,
+      0.0
+    ],
+    "length": 0.276,
+    "width": 0.04,
+    "yaw": 0.0,
+    "bgr": [
+      0,
+      0,
+      255
+    ]
+  },
+  "floor_color": [
+    238,
+    238,
+    235
+  ],
+  "line_color": [
+    15,
+    15,
+    18
+  ],
+  "camera_height": 0.11,
+  "camera_focal": 105.0,
+  "camera_near": 0.08
+}

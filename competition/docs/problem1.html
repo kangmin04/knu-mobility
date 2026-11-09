@@ -1,0 +1,60 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Problem 1 · 카메라 기반 PiCar-X 주행</title><style>
+body{font:16px/1.75 "Malgun Gothic","Noto Sans KR",sans-serif;color:#17283c;background:#f3f5f8;margin:0}
+main{max-width:1080px;margin:auto;padding:36px 42px 70px;background:white}h1{font-size:30px;line-height:1.4}
+h2{font-size:22px;margin-top:38px;border-bottom:2px solid #dbe5ee;padding-bottom:7px}h3{font-size:18px}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-size:14px}th,td{border:1px solid #d4dde7;padding:10px;vertical-align:top}
+th{background:#eaf0f6;text-align:left}code{background:#edf2f7;padding:2px 5px;word-break:break-word}
+pre{background:#17283c;color:#edf6ff;padding:18px;overflow:auto;line-height:1.6}pre code{background:none;color:inherit}
+a{color:#125d9a}nav{display:flex;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #ddd}
+.note{background:#edf5fd;border-left:4px solid #3679ac;padding:14px 18px}.key{background:#fff3dc;border-left:4px solid #bc8430;padding:14px 18px}
+.meta{color:#566779;font-size:14px}li{margin:5px 0}@media print{body{background:white;font-size:11pt}main{padding:0;max-width:none}
+nav{display:none}table{font-size:9pt}tr{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap;background:#eee;color:#111}}
+@page{size:A4;margin:16mm}
+</style></head><body><main><nav><a href="../START.html">처음 읽기</a><a href="../docs/problem1.html">Problem 1</a><a href="../docs/problem2.html">Problem 2</a></nav><h1>Problem 1 · 카메라 기반 PiCar-X 주행</h1><h2>Problem 1 · 카메라 기반 PiCar-X 순환 주행</h2>
+<h3>출발 상황</h3>
+<p>차량은 두 루프가 공유하는 중앙 출발 구간에서 북쪽을 향해 정지해 있습니다.
+전방으로 진행하면 좌우 루프로 갈라지는 분기를 만납니다. 도로는 검은 테이프 경계로 구분하며
+분기점에 별도의 중앙 X자 보조선이나 빨간불 선택 장치를 두지 않습니다.
+공통 중앙 구간에는 바퀴 수를 확인할 빨간 출발선 하나를 둡니다.</p>
+<h3>제공되는 것과 제공되지 않는 것</h3>
+<p>입력은 카메라 BGR 영상과 영상 시각, 우2·좌2 미션 설정, 카메라·BEV 보정값과 휠베이스입니다.
+시뮬레이션에서는 합성 카메라, 실차에서는 실제 카메라를 사용합니다.
+주행 판단용 차량 위치·방향, GPS, /odom, 정답 경로·경유점은 제공하지 않습니다.
+시뮬레이터 내부 위치는 환경 생성과 미션 수행 상태 확인에만 사용합니다.</p>
+<h3>참가팀이 해야 할 일</h3>
+<ol><li>카메라에서 도로 경계를 검출하고 차로 안을 따라갈 조향·전진 출력을 정합니다.</li>
+<li>중앙 분기에서 남은 횟수를 고려해 오른쪽 또는 왼쪽을 선택합니다.</li>
+<li>선택한 루프의 바깥쪽을 통과한 뒤 중앙으로 복귀합니다. 복귀는 북쪽 진행 방향이어야 합니다.</li>
+<li>출발 직후나 같은 장면의 연속 프레임을 복귀로 중복 계수하지 않습니다.</li>
+<li>빨간 출발선 통과를 기준으로 오른쪽2·왼쪽2, 총4바퀴를 주행합니다.</li></ol>
+<p>순서는 자유이며 같은 쪽 세 번째 루프는 미션 미달성로 처리합니다.
+검출 실패·영상 지연에서는 안전하게 멈추고, 허용 범위 안에서 조향·출력을 선택합니다.
+실차에서는 ROS2 DriveCommand 구독과 PiCar-X 호출도 학생 TODO입니다.</p>
+<h3>미션 수행·실패 조건</h3>
+<p>시뮬레이션과 실차 모두 루프 주행 후 빨간 출발선을 통과한 횟수를 기준으로 합니다.
+제한시간300초, 같은 방향 횟수 초과, 학생 과실의 안전 중단은 미션 미달성입니다.
+</p>
+
+<h3>빨간 출발선과 바퀴 수</h3>
+<p>공통 중앙 직선 구간에 빨간 가로선 하나를 둡니다. 도로 경계와 분리되는 폭으로,
+진행 방향에 직각이 되도록 설치합니다. 시뮬레이터에는 길이27.6cm·진행 방향 두께4cm인
+빨간 바닥 표식을 넣습니다. 실차 코스도 같은 위치에 빨간 테이프를 붙이고 카메라에서 보이는지 확인합니다.</p>
+<p><b>출발선 통과를 기준으로 우2·좌2, 총4바퀴를 주행합니다.</b>
+처음 출발은0바퀴이며, 해당 루프의 바깥쪽을 지나 중앙으로 돌아와 빨간 선을 통과해야1바퀴입니다.
+차량 위치가 아니라 카메라의 빨간 선으로 학생이 계수합니다.</p>
+<p>구현할 상태는 출발 대기 → 선을 벗어남 → 루프 주행 → 빨간 선 재접근·통과 →1회 계수입니다.
+빨간 선이 연속 프레임에 보이거나 잠깐 가려졌다 다시 보였다고 추가로 세지 않습니다.
+단순히 빨간 픽셀이 보였다는 조건만으로 계수하지 말고, 하단 ROI의 가로 폭·면적·위치 변화와
+연속 프레임 확인, 선을 벗어난 이력을 함께 사용합니다. 고정 시간만으로 바퀴 수를 추정하지 않습니다.</p>
+<p>HSV의 빨강은 Hue 양끝 두 범위를 합쳐 검출합니다. 조명에 맞춰 색 범위를 조정하고,
+차선용 검정 경계 마스크와 빨간 선 마스크를 분리합니다. 빨간 선이 멀리 보이기 시작한 순간과
+통과 시점은 다르므로 원본 영상 하단의 접근·통과 기준을 카메라 장착 위치에 맞춥니다.</p>
+<p>returned_to_center()의 빨간 선 검출·중복 방지와 count_completed_lap()의 계수,
+choose_branch()·should_stop()은 학생 TODO로 남아 있습니다. 빨간 선은 좌우 선택 신호가 아닙니다.</p><h3>속도와 차량 인터페이스</h3>
+<p>forward(0~100), set_dir_servo_angle(±25도), stop()을 사용합니다.
+시뮬레이션 전진 상한은 0.5m/s이며 v=0.005×power로 환산합니다.
+실차 출력100이 항상 정확히 0.5m/s라는 뜻은 아닙니다.</p>
+<h3>학생 코드</h3><p>controller.py의 TODO 8개를 구현합니다.
+실차는 driver_student.py의 ROS2 구독 연결과 PiCar-X 호출 TODO 2개도 구현합니다.
+arm·명령 검사·시간 초과 정지 등 제공 안전 기능은 유지합니다.
+설치·실행·토픽 안내는 선택한 작업 폴더의 README.md를 확인하세요.</p></main></body></html>
