@@ -23,6 +23,7 @@
 """
 import argparse
 import json
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,15 +56,16 @@ PAGE = """<!doctype html>
     <img src="/debug.mjpg" alt="디버그 영상"></figure>
 </div>
 <p style="font-size:13px;color:#888">스냅샷: <a href="/raw.jpg" style="color:#8af">원본</a> · <a href="/debug.jpg" style="color:#8af">디버그</a>
- (새 탭에서 열고 저장)</p>
+ (새 탭에서 열고 저장) · ROS_DOMAIN_ID <span id="domain">-</span></p>
 <script>
 async function poll() {
   try {
     const s = await (await fetch('/status')).json();
+    document.getElementById('domain').textContent = s.domain;
     for (const k of ['raw', 'debug']) {
       const el = document.getElementById(k), v = s[k];
       if (!v.enabled) { el.textContent = '(꺼짐 --no-debug)'; el.className = 'stat'; continue; }
-      if (v.age === null) { el.textContent = '수신 없음'; el.className = 'stat stale'; continue; }
+      if (v.age === null) { el.textContent = k === 'raw' ? '수신 없음 (터미널 경고 확인)' : '수신 없음 (컨트롤러가 결과를 낼 때만 나옴)'; el.className = 'stat stale'; continue; }
       el.textContent = v.fps.toFixed(1) + ' fps · 마지막 ' + v.age.toFixed(1) + '초 전';
       el.className = v.age > 1 ? 'stat stale' : 'stat';
     }
@@ -74,6 +76,9 @@ poll();
 </script>
 </body></html>
 """
+
+
+DOMAIN = '0'  # main()에서 환경변수로 채운다
 
 
 class Stream:
@@ -118,8 +123,26 @@ class ViewerNode(Node):
         self.args, self.raw, self.debug = args, raw, debug
         self.bridge = CvBridge()
         self.create_subscription(Image, args.raw_topic, self.on_raw, qos_profile_sensor_data)
+        self.started = time.monotonic()
+        self.warned = False
+        self.create_timer(1.0, self.check_input)
         if debug.enabled:
             self.create_subscription(CompressedImage, args.debug_topic, self.on_debug, qos_profile_sensor_data)
+
+    def check_input(self):
+        # 5초 넘게 원본 영상이 안 오면 흔한 원인을 한 번 알려 준다
+        last = self.raw.last_rx
+        idle = time.monotonic() - (last if last is not None else self.started)
+        if idle > 5 and not self.warned:
+            self.warned = True
+            self.get_logger().warn(
+                f'{idle:.0f}초째 {self.args.raw_topic} 수신 없음. 확인할 것: '
+                f'(1) run.sh가 실행 중인지 '
+                f'(2) run.sh 터미널과 ROS_DOMAIN_ID가 같은지 (지금 {DOMAIN}, 양쪽에서 echo $ROS_DOMAIN_ID) '
+                f'(3) 이 터미널에서 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST를 export했는지')
+        elif idle <= 5 and self.warned:
+            self.warned = False
+            self.get_logger().info('영상 수신 재개')
 
     def on_raw(self, msg):
         self.raw.received()
@@ -158,7 +181,8 @@ def make_handler(streams):
                 return self.send(200, 'text/html; charset=utf-8', PAGE.encode())
             if path == '/status':
                 return self.send(200, 'application/json',
-                                 json.dumps({k: s.status() for k, s in streams.items()}).encode())
+                                 json.dumps({'domain': DOMAIN,
+                                             **{k: s.status() for k, s in streams.items()}}).encode())
             name, _, ext = path.lstrip('/').partition('.')
             stream = streams.get(name)
             if stream is None or ext not in ('mjpg', 'jpg'):
@@ -205,6 +229,8 @@ def make_handler(streams):
 
 
 def main():
+    global DOMAIN
+    DOMAIN = os.environ.get('ROS_DOMAIN_ID', '0(미설정)')
     p = argparse.ArgumentParser(description='실차 카메라 웹 뷰어')
     p.add_argument('--port', type=int, default=8080)
     p.add_argument('--fps', type=float, default=8.0)
@@ -219,10 +245,18 @@ def main():
     streams = {'raw': Stream(), 'debug': Stream(enabled=not args.no_debug)}
     rclpy.init(args=ros_args)
     node = ViewerNode(args, streams['raw'], streams['debug'])
-    server = ThreadingHTTPServer(('0.0.0.0', args.port), make_handler(streams))
+    try:
+        server = ThreadingHTTPServer(('0.0.0.0', args.port), make_handler(streams))
+    except OSError as e:
+        node.get_logger().error(f'포트 {args.port}를 열 수 없음 ({e.strerror}). 뷰어가 이미 실행 중이면 '
+                                f'그 터미널에서 Ctrl+C, 아니면 --port 8081처럼 다른 포트로 실행')
+        node.destroy_node()
+        rclpy.shutdown()
+        return
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    node.get_logger().info(f'http://<Pi IP>:{args.port} 에서 확인 (Ctrl+C로 종료)')
+    node.get_logger().info(f'ROS_DOMAIN_ID={DOMAIN}, {args.raw_topic} 대기 중. '
+                           f'브라우저: http://<Pi IP>:{args.port}  (Ctrl+C로 종료)')
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
