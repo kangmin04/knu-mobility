@@ -188,9 +188,10 @@ def make_handler(streams):
             try:
                 while True:
                     with stream.cond:
-                        stream.cond.wait_for(lambda: stream.seq != seen, timeout=5)
-                        if stream.seq == seen:
-                            continue  # 5초 동안 새 영상 없음, 계속 기다린다
+                        def fresh():
+                            return stream.jpeg is not None and stream.seq != seen
+                        if not stream.cond.wait_for(fresh, timeout=5):
+                            continue  # 아직 영상이 없거나 5초 동안 새 영상 없음, 계속 기다린다
                         seen, jpeg = stream.seq, stream.jpeg
                     self.wfile.write(b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: '
                                      + str(len(jpeg)).encode() + b'\r\n\r\n' + jpeg + b'\r\n')
