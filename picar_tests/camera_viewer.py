@@ -5,7 +5,7 @@
 실행 (Pi에서, run.sh를 띄운 다음 다른 터미널에서):
   cd ~/knu-mobility/competition/problem1_picarx/real/jazzy
   source /opt/ros/jazzy/setup.bash && source install/setup.bash
-  export ROS_DOMAIN_ID=49 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+  export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-49} ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST   # run.sh와 같은 식 (Pi는 .bashrc 때문에 5)
   python3 ~/knu-mobility/picar_tests/camera_viewer.py
 
 맥 브라우저에서 http://<Pi IP>:8080  (맥과 Pi가 같은 Wi-Fi여야 함)
