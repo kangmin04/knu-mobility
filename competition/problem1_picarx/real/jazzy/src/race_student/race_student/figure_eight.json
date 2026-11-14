@@ -3,6 +3,7 @@
     320,
     240
   ],
+  "camera_roll_deg": 4.2,
   "ground_view": {
     "far_m": 0.77,
     "near_m": 0.154,

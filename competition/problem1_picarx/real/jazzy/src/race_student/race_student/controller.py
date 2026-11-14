@@ -59,6 +59,15 @@ class Controller:
         self.lookahead_m = self.calibration.get('lookahead_m', 0.2)
         self.lane_half_m = lane['lane_width_cm'] / 100.0 / 2.0  # 경계 -> 차로 중앙 거리 (0.15 m)
 
+        # ---- 카메라 roll(광축 기준 기울어짐) 보정 ----
+        # 실차 카메라가 시계 방향으로 약 4도 기울어 장착돼 수평선이 오른쪽으로 내려가 보인다.
+        # 서보로는 고칠 수 없어서, resize 직후 영상을 반시계로 camera_roll_deg 만큼 돌려 바로 세운다.
+        # 값이 없거나 0이면 회전하지 않는다(sim 은 그대로).
+        roll = float(self.calibration.get('camera_roll_deg', 0.0))
+        self.roll_matrix = None
+        if abs(roll) > 1e-6:
+            self.roll_matrix = cv2.getRotationMatrix2D((self.img_w / 2.0, self.img_h / 2.0), roll, 1.0)
+
         # 원본 영상의 사다리꼴(지면의 직사각형 영역이 원근 때문에 사다리꼴로 보임)
         #   bev_top / bev_bottom          : 사다리꼴 윗변/아랫변의 y 위치 (영상 높이 비율)
         #   bev_*_half_width              : 윗변/아랫변의 반폭 (영상 폭 비율)
@@ -431,6 +440,10 @@ class Controller:
             self.last_command = None
             size = tuple(self.calibration['image_size'])
             frame = cv2.resize(observation.image, size)
+            if self.roll_matrix is not None:
+                # 회전으로 생기는 모서리는 가장자리 픽셀을 복제해 채운다(검정으로 채우면 차선으로 오인).
+                frame = cv2.warpAffine(frame, self.roll_matrix, size, flags=cv2.INTER_LINEAR,
+                                       borderMode=cv2.BORDER_REPLICATE)
             self.debug_frame = frame.copy()
             self.return_pending = self.return_pending or self.returned_to_center(frame)
             if self.return_pending:
