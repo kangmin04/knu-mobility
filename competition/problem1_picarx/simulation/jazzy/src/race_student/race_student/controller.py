@@ -57,6 +57,8 @@ class Controller:
         self.far_m, self.near_m = view['far_m'], view['near_m']
         self.half_width_m = view['half_width_m']
         self.lookahead_m = self.calibration.get('lookahead_m', 0.2)
+        # 경계를 추적할 최대 전방 거리. 실차는 카메라가 낮아 경계가 멀리서만 보여서 json 으로 늘린다.
+        self.track_max_m = self.calibration.get('track_max_forward_m', TRACK_MAX_FORWARD_M)
         self.lane_half_m = lane['lane_width_cm'] / 100.0 / 2.0  # 경계 -> 차로 중앙 거리 (0.15 m)
 
         # ---- 카메라 roll(광축 기준 기울어짐) 보정 ----
@@ -78,6 +80,11 @@ class Controller:
         bot_hw = lane['bev_bottom_half_width'] * self.img_w
         src = np.float32([[cx - top_hw, top_y], [cx + top_hw, top_y],
                           [cx + bot_hw, bot_y], [cx - bot_hw, bot_y]])
+        # 실차처럼 카메라가 차 중심선에서 비켜 있거나 기울어 대칭 사다리꼴로 표현이 안 되면,
+        # 바닥 직사각형 (far,-hw) (far,+hw) (near,+hw) (near,-hw) 이 원본에 찍힌 4점을 직접 준다.
+        # 값은 영상 폭/높이 비율이며, 영상 밖(음수, 1 초과)이어도 된다.
+        if 'bev_src_points' in lane:
+            src = np.float32([[x * self.img_w, y * self.img_h] for x, y in lane['bev_src_points']])
         # BEV 출력 영상의 네 모서리. (W, H)를 끝점으로 써서 x=W/2가 정확히 차체 중심선이 되게 한다.
         dst = np.float32([[0, 0], [self.img_w, 0],
                           [self.img_w, self.img_h], [0, self.img_h]])
@@ -181,7 +188,7 @@ class Controller:
             ys, xs = np.nonzero(mask)
             win_h = H / N_WINDOWS
             x_cur = float(base_x)
-            stop_y = self._ground_to_bev(TRACK_MAX_FORWARD_M, 0.0)[1]
+            stop_y = self._ground_to_bev(self.track_max_m, 0.0)[1]
             for i in range(N_WINDOWS):
                 y_hi = H - i * win_h          # 창 아래쪽 (가까운 쪽)
                 y_lo = y_hi - win_h           # 창 위쪽 (먼 쪽)
@@ -251,7 +258,7 @@ class Controller:
         for x, y in points:
             cv2.circle(vis, (int(x), int(y)), 3, (255, 0, 255), -1)
         if fit is not None:                          # 맞춘 경계 곡선 (하늘색)
-            fs = np.linspace(self.near_m, TRACK_MAX_FORWARD_M, 20)
+            fs = np.linspace(self.near_m, self.track_max_m, 20)
             pts = [self._ground_to_bev(f, float(np.polyval(fit, f))) for f in fs]
             cv2.polylines(vis, [np.int32(pts)], False, (255, 255, 0), 1)
         la_y = int(self._ground_to_bev(self.lookahead_m, 0)[1])

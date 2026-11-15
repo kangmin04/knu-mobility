@@ -5,17 +5,36 @@
   ],
   "camera_roll_deg": 4.2,
   "ground_view": {
-    "far_m": 0.77,
-    "near_m": 0.154,
-    "half_width_m": 0.2346666667
+    "far_m": 0.85,
+    "near_m": 0.45,
+    "half_width_m": 0.25
   },
-  "lookahead_m": 0.2,
+  "lookahead_m": 0.55,
   "lane": {
     "black_max": 130,
     "bev_top": 0.3333333333,
     "bev_bottom": 0.5833333333,
     "bev_top_half_width": 0.1,
     "bev_bottom_half_width": 0.5,
-    "lane_width_cm": 30.0
-  }
+    "lane_width_cm": 30.0,
+    "bev_src_points": [
+      [
+        0.1215,
+        0.0614
+      ],
+      [
+        0.9325,
+        0.0894
+      ],
+      [
+        1.4838,
+        0.3396
+      ],
+      [
+        -0.3313,
+        0.2382
+      ]
+    ]
+  },
+  "track_max_forward_m": 0.85
 }
