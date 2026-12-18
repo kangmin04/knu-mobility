@@ -328,7 +328,7 @@ class Controller:
     def choose_branch(self, lap_index):
         # 0,1바퀴째 -> 오른쪽 루프 2회, 2,3바퀴째 -> 왼쪽 루프 2회 (순서 자유, 각 2회 정확히)
         # 심판은 같은 쪽을 3번 쓰면 즉시 실패 처리하므로 반드시 2/2로 나눈다.
-        return 'right' if lap_index < 2 else 'left'
+        return 'left' if lap_index < 2 else 'right'
 
     # =====================================================================
     # TODO 6. 빨간 출발·복귀선 통과 감지

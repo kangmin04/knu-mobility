@@ -6,10 +6,10 @@
   "camera_roll_deg": 4.2,
   "ground_view": {
     "far_m": 0.85,
-    "near_m": 0.45,
+    "near_m": 0.5,
     "half_width_m": 0.25
   },
-  "lookahead_m": 0.55,
+  "lookahead_m": 0.7,
   "lane": {
     "black_max": 130,
     "bev_top": 0.3333333333,
@@ -19,22 +19,22 @@
     "lane_width_cm": 30.0,
     "bev_src_points": [
       [
-        0.1215,
-        0.0614
+        0.1578,
+        -0.028
       ],
       [
-        0.9325,
-        0.0894
+        0.9138,
+        0.0342
       ],
       [
-        1.4838,
-        0.3396
+        1.2871,
+        0.2181
       ],
       [
-        -0.3313,
-        0.2382
+        -0.1559,
+        0.0764
       ]
     ]
   },
-  "track_max_forward_m": 0.85
+  "track_max_forward_m": 0.8
 }
