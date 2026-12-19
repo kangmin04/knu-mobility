@@ -11,6 +11,9 @@ from ..nodes import PerceptionBase
 # --- log-odds 점유 격자 파라미터 (P3) ---
 L_HIT = 0.85        # 끝점(장애물) 관측 1회당 증가
 L_MISS = -0.4       # 광선이 지나간 칸 1회당 감소
+L_MISS_OCC = -0.12  # 이미 장애물로 켜진 칸은 천천히만 비운다 (박스는 회차 중 고정)
+MISS_CORE = 0.3     # 광선 샘플이 칸 중심에서 해상도의 이 비율 이내일 때만 '빈 칸' 증거로 쓴다
+                    # (박스 모서리를 스치는 광선이 모서리 칸을 지워 틈이 열렸다 닫혔다 하는 것 방지)
 L_MIN, L_MAX = -2.0, 3.5
 L_ON = 1.2          # 이 값 이상이 되면 장애물로 켬 (노이즈 1회로는 안 켜짐)
 L_OFF = 0.0         # 켜진 칸은 이 값 이하로 내려가야 꺼짐 (히스테리시스)
@@ -33,10 +36,18 @@ def _dilate(mask, offsets):
     return out
 
 
-def _disk_offsets(radius_cells):
-    r = int(radius_cells)
-    return [(dr, dc) for dr in range(-r, r + 1) for dc in range(-r, r + 1)
-            if dr * dr + dc * dc <= r * r]
+def _inflate_offsets(radius_m, resolution):
+    """막힌 칸 '안의 가장 가까운 점'까지 거리가 radius_m 미만인 칸만 막는 오프셋.
+    (기존 4칸 원판은 칸 중심끼리 잰 거리라 실제 팽창이 0.27 m가 아니라 약 0.36 m였고,
+     그 때문에 실제로 지나갈 수 있는 0.6~0.75 m 틈이 지도에서 닫혔다.)"""
+    r = int(math.ceil(radius_m / resolution)) + 1
+    out = []
+    for dr in range(-r, r + 1):
+        for dc in range(-r, r + 1):
+            gap = math.hypot(max(0.0, abs(dr) - 0.5), max(0.0, abs(dc) - 0.5)) * resolution
+            if gap < radius_m - 1e-9:
+                out.append((dr, dc))
+    return out
 
 
 class StudentNode(PerceptionBase):
@@ -63,8 +74,7 @@ class StudentNode(PerceptionBase):
         self._static = static
         k = STATIC_GUARD_CELLS   # 정사각 커널: 벽 끝 모서리의 대각 칸까지 포함
         self._static_guard = _dilate(static, [(dr, dc) for dr in range(-k, k+1) for dc in range(-k, k+1)])
-        inflate_cells = math.ceil((g.robot_radius + g.margin) / g.resolution - 1e-9)
-        self._inflate_offsets = _disk_offsets(inflate_cells)
+        self._inflate_offsets = _inflate_offsets(g.robot_radius + g.margin, g.resolution)
         self._body_cells = max(0, int(math.floor(g.robot_radius * 0.8 / g.resolution)))
 
     def _to_cells(self, xs, ys):
@@ -123,8 +133,13 @@ class StudentNode(PerceptionBase):
             cos_a, sin_a = np.cos(angles), np.sin(angles)
             sx = px + t[None, :] * cos_a[:, None]
             sy = py + t[None, :] * sin_a[:, None]
-            cols, rows = self._to_cells(sx[valid], sy[valid])
-            keep = self._inside(cols, rows)
+            sx, sy = sx[valid], sy[valid]
+            cols, rows = self._to_cells(sx, sy)
+            # 칸 중심 근처를 지난 샘플만 사용 (스치는 광선은 빈 칸 증거로 쓰지 않음)
+            off_x = sx - (g.origin[0] + (cols + 0.5) * g.resolution)
+            off_y = sy - (g.origin[1] + (rows + 0.5) * g.resolution)
+            core = (np.abs(off_x) <= MISS_CORE * g.resolution) & (np.abs(off_y) <= MISS_CORE * g.resolution)
+            keep = self._inside(cols, rows) & core
             miss_flat = np.unique(rows[keep] * width + cols[keep])
 
         # (b) 끝점: 지도 안이고 정적 벽 근처가 아닌 점만 장애물 관측으로 사용
@@ -142,7 +157,8 @@ class StudentNode(PerceptionBase):
             miss_flat = miss_flat[~np.isin(miss_flat, hit_flat)]
 
         logodds = self._logodds.reshape(-1)
-        logodds[miss_flat] += L_MISS
+        occupied_flat = self._occupied.reshape(-1)
+        logodds[miss_flat] += np.where(occupied_flat[miss_flat], L_MISS_OCC, L_MISS)
         logodds[hit_flat] += L_HIT
 
         # 로봇 몸체가 있는 칸에는 장애물이 있을 수 없다

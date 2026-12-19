@@ -10,11 +10,17 @@ from ..nodes import PlannerBase
 
 # 튜닝 값 (지도 크기·좌표와 무관한 값만 둔다. 지도 정보는 모두 self.geometry 에서 읽는다)
 STEP_M = 0.15            # 재샘플링 간격
-CLEARANCE_M = 0.50       # 팽창 경계에서 이 거리 안쪽이면 근접 페널티
-PENALTY_WEIGHT = 3.0     # 팽창 경계에 붙은 칸의 추가 비용 배수
+# 근접 페널티: 팽창 경계 바로 옆만 살짝 피하게 한다. (기존 0.50 m·3.0배는 통로 한가운데만
+# 고집해서 코너를 못 자르고 경로가 길어졌다.)
+CLEARANCE_M = 0.24       # 팽창 경계에서 이 거리 안쪽이면 근접 페널티
+PENALTY_WEIGHT = 1.2     # 팽창 경계에 붙은 칸의 추가 비용 배수
 REUSE_RADIUS_M = 0.5     # 로봇이 기존 경로에서 이 거리 이내일 때만 재사용
-REPLAN_TICKS = 8         # 4Hz 기준 2초마다 강제 재계획
-SWITCH_GAIN_M = 0.3      # 주기 재계획 결과가 이만큼 더 짧을 때만 교체
+SWITCH_GAIN_M = 0.25     # 매 주기 새로 계산한 경로가 이만큼 더 짧으면 교체 (떨림 방지 여유)
+# 좁은 틈 대비 단계: 팽창 지도에서 경로가 없으면 장애물을 1칸 깎은 지도에서 다시 찾는다.
+# LiDAR 끝점의 칸 양자화 때문에 실제로는 지나갈 수 있는 좁은 틈이 지도에서 닫히는 경우가 있다.
+# 그때 경로를 []로 내면 로봇이 멈추고, 멈추면 지도도 안 바뀌어 영원히 갇힌다.
+ERODE_TIERS = (0, 1)
+TIGHT_STEP_COST = 6.0    # 깎아서 생긴 칸을 지날 때 추가 비용 (꼭 필요할 때만 쓰게)
 SQRT2 = math.sqrt(2.0)
 
 
@@ -156,6 +162,19 @@ def path_length(points):
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))
 
 
+def grow_free(free, cells):
+    """자유 영역을 cells 칸(4방향)만큼 넓힌다 = 막힌 영역을 그만큼 깎는다."""
+    out = free.copy()
+    for _ in range(cells):
+        grown = out.copy()
+        grown[1:, :] |= out[:-1, :]
+        grown[:-1, :] |= out[1:, :]
+        grown[:, 1:] |= out[:, :-1]
+        grown[:, :-1] |= out[:, 1:]
+        out = grown
+    return out
+
+
 class StudentNode(PlannerBase):
     def connect_topics(self):
         # TODO G1. /obstacle/costmap -> self.on_costmap, /odom -> self.on_odom을 구독하세요.
@@ -175,24 +194,42 @@ class StudentNode(PlannerBase):
         self.plan_count = getattr(self, 'plan_count', 0) + 1
         free = np.asarray(grid) == 0
 
-        # G3. 기존 경로가 아직 유효하면 재사용, 주기적으로만 새 경로와 비교
+        # G3. 매 주기(4Hz) 새 최단 경로를 계산한다. 기존 경로가 아직 막히지 않았고 새 경로가
+        # SWITCH_GAIN_M 이상 짧지 않으면 기존 경로를 유지해 경로가 떨리지 않게 한다.
+        # (기존 코드는 2초에 한 번만 비교해서, 새로 보인 박스 때문에 더 짧은 길이 생겨도
+        #  최대 2초 동안 먼 길을 계속 달렸다.)
         reusable = self.reusable_path(free, pose, previous_path)
-        periodic = self.plan_count % REPLAN_TICKS == 0
-        if reusable and not periodic:
-            return reusable
         fresh_path = self.compute_path(free, pose)
         if reusable and (not fresh_path or
                          path_length(fresh_path) > path_length(reusable) - SWITCH_GAIN_M):
             return reusable
-        return fresh_path
+        if fresh_path:
+            return fresh_path
+        # 어떤 단계로도 경로가 없을 때: []를 내면 제어 노드가 멈추고, 멈추면 지도가 바뀌지 않아
+        # 영원히 갇힌다. 직전 경로를 로봇 근처부터 이어서 주고(전방 LiDAR 정지는 제어에서 유지),
+        # 가까이 가서 다시 관측하게 한다.
+        return self.trim_previous(pose, previous_path)
 
     # ------------------------------------------------------------ G2
     def compute_path(self, free, pose):
+        """팽창 지도에서 먼저 찾고, 없으면 장애물을 1칸 깎은 지도에서 다시 찾는다."""
         geometry = self.geometry
         resolution = geometry.resolution
         radius = int(math.ceil(CLEARANCE_M / resolution))
-        dist = clearance_cells(~free, radius)
-        penalty = PENALTY_WEIGHT * np.clip(1.0 - dist / (radius + 1), 0.0, 1.0) ** 2
+        for tier in ERODE_TIERS:
+            tier_free = free if tier == 0 else grow_free(free, tier)
+            # 근접 페널티는 그 단계 지도 기준으로 계산 → 좁은 틈에서도 틈 한가운데로 지난다
+            dist = clearance_cells(~tier_free, radius)
+            step_factor = 1.0 + PENALTY_WEIGHT * np.clip(1.0 - dist / (radius + 1), 0.0, 1.0) ** 2
+            if tier:
+                step_factor = step_factor + TIGHT_STEP_COST * (tier_free & ~free)
+            points = self.search(tier_free, step_factor, pose)
+            if points:
+                return points
+        return []
+
+    def search(self, free, step_factor, pose):
+        geometry = self.geometry
         robot_xy = (float(pose[0]), float(pose[1]))
         goal_xy = (float(geometry.goal[0]), float(geometry.goal[1]))
 
@@ -208,7 +245,6 @@ class StudentNode(PlannerBase):
         goal = goal_rc if usable(goal_rc) else nearest_free(free, goal_rc)
         if start is None or goal is None:
             return []
-        step_factor = 1.0 + penalty
         cells = astar(free, step_factor, start, goal)
         if not cells:
             return []
@@ -223,6 +259,14 @@ class StudentNode(PlannerBase):
         if len(points) == 1:
             points.append(goal_xy)
         return resample(points, STEP_M)
+
+    def trim_previous(self, pose, previous_path):
+        if not previous_path or len(previous_path) < 2:
+            return []
+        points = np.asarray(previous_path, dtype=float)
+        k = int(np.argmin(np.hypot(points[:, 0] - pose[0], points[:, 1] - pose[1])))
+        rest = [(float(x), float(y)) for x, y in previous_path[k:]]
+        return rest if len(rest) >= 2 else []
 
     # ------------------------------------------------------------ G3
     def reusable_path(self, free, pose, previous_path):

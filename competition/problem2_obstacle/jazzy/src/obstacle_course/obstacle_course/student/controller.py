@@ -30,6 +30,20 @@ CURVE_MIN_SCALE = 0.45  # 90° 이상 꺾이면 V_MAX의 이 비율까지 감속
 CONE_HALF = math.radians(25.0)
 STOP_DIST = 0.25        # 이 이하이면 전진 정지(회전만)
 SLOW_DIST = 0.85        # 이 거리부터 선형 감속
+STUCK_SEC = 1.0         # 전방 정지 상태에서 회전도 거의 없을 때 이 시간 뒤 빈 쪽으로 회전
+W_UNSTICK = 0.9         # 그때의 회전 속도
+# 옆 근접 감속: 최단 경로는 코너·박스 옆을 더 가깝게 지나므로 옆이 가까우면 천천히
+SIDE_HALF = math.radians(100.0)
+SIDE_SLOW_DIST = 0.30   # 이보다 가까운 점이 있으면 감속 시작
+SIDE_SLOW_GAIN = 1.6    # v <= gain * (거리 - SIDE_STOP_DIST)
+SIDE_STOP_DIST = 0.20
+V_TIGHT = 0.08          # 좁은 곳에서도 유지하는 최소 속도
+# 좁은 곳 추종: 옆이 TIGHT_DIST보다 가까우면 앞보기 거리를 줄이고, 방향이 조금만 틀어져도
+# 제자리 회전으로 먼저 맞춘다 (비스듬히 들어가면 0.30x0.22 m 차체 모서리가 벽을 긁는다)
+TIGHT_DIST = 0.32
+LOOKAHEAD_TIGHT = 0.20
+ROTATE_ENTER_TIGHT = 0.35
+ROTATE_EXIT_TIGHT = 0.15
 # 목표
 GOAL_STOP = 0.09        # 목표 중심 이내면 정지·도착 고정
 GOAL_REARM = 0.30       # 도착 후 이 이상 밀려나면 다시 접근
@@ -50,16 +64,30 @@ def densify(path, step=DENSIFY):
     return dense, np.concatenate(([0.0], np.cumsum(steps)))
 
 
-def front_clearance(scan, half_angle=CONE_HALF):
-    """로봇 진행 방향 ±half_angle 콘 안의 최소 유효 거리. 없으면 inf."""
+def _scan_arrays(scan):
     ranges = np.asarray(scan.ranges, dtype=float)
-    if ranges.size == 0:
-        return math.inf
     angles = scan.angle_min + np.arange(ranges.size)*scan.angle_increment
     angles = np.arctan2(np.sin(angles), np.cos(angles))
     valid = np.isfinite(ranges) & (ranges >= scan.range_min) & (ranges <= scan.range_max)
+    return ranges, angles, valid
+
+
+def front_clearance(scan, half_angle=CONE_HALF):
+    """로봇 진행 방향 ±half_angle 콘 안의 최소 유효 거리. 없으면 inf."""
+    ranges, angles, valid = _scan_arrays(scan)
     cone = valid & (np.abs(angles) <= half_angle)
     return float(ranges[cone].min()) if np.any(cone) else math.inf
+
+
+def freer_side(scan):
+    """왼쪽(+)·오른쪽(-) 앞 사분면 중 더 열린 쪽의 회전 부호."""
+    ranges, angles, valid = _scan_arrays(scan)
+    r = np.where(valid, ranges, scan.range_max if math.isfinite(scan.range_max) else 8.0)
+    left = r[(angles > 0.2) & (angles < 1.8)]
+    right = r[(angles < -0.2) & (angles > -1.8)]
+    left_m = float(np.mean(left)) if left.size else 0.0
+    right_m = float(np.mean(right)) if right.size else 0.0
+    return 1.0 if left_m >= right_m else -1.0
 
 
 class StudentNode(ControllerBase):
@@ -75,6 +103,7 @@ class StudentNode(ControllerBase):
         self.rotating = False       # C2 제자리 회전 히스테리시스
         self.blocked = False        # C3 전방 장애물로 전진 정지 중
         self.last_v = 0.0
+        self.stuck_ticks = 0        # C3 전방 정지 지속 시간 (20Hz 틱)
 
     def drive(self, path, pose, scan):
         x, y, yaw = pose
@@ -91,19 +120,23 @@ class StudentNode(ControllerBase):
             return self._stop()
 
         # TODO C2. 현재 위치에서 앞쪽 경로 목표점을 골라 회전·전진 속도를 구하세요.
+        side = front_clearance(scan, SIDE_HALF)
+        tight = side < TIGHT_DIST
         dense, arc = densify(path)
         nearest = int(np.argmin(np.hypot(dense[:, 0]-x, dense[:, 1]-y)))
-        target_index = int(np.searchsorted(arc, arc[nearest]+LOOKAHEAD))
+        lookahead = LOOKAHEAD_TIGHT if tight else LOOKAHEAD
+        target_index = int(np.searchsorted(arc, arc[nearest]+lookahead))
         target_index = min(target_index, len(dense)-1)
         tx, ty = dense[target_index]
         if math.hypot(tx-x, ty-y) < 1e-6:     # 경로 끝 = 현재 위치이면 목표점으로
             tx, ty = goal
         error = wrap(math.atan2(ty-y, tx-x) - yaw)
 
+        enter, leave = (ROTATE_ENTER_TIGHT, ROTATE_EXIT_TIGHT) if tight else (ROTATE_ENTER, ROTATE_EXIT)
         if self.rotating:
-            self.rotating = abs(error) > ROTATE_EXIT
+            self.rotating = abs(error) > leave
         else:
-            self.rotating = abs(error) > ROTATE_ENTER
+            self.rotating = abs(error) > enter
         if self.rotating:
             w = math.copysign(min(W_MAX, max(W_ROTATE_MIN, K_HEADING*abs(error))), error)
             self.last_v = 0.0
@@ -120,10 +153,17 @@ class StudentNode(ControllerBase):
         if self.blocked:
             # 전진만 막고 회전은 허용 → 새 경로가 다른 쪽을 가리키면 회전 후 콘이 비어 재출발
             self.last_v = 0.0
+            self.stuck_ticks += 1
+            # 경로가 정면을 가리켜 w≈0이면 영원히 멈춰 있게 된다 → 1초 뒤 빈 쪽으로 돈다
+            if self.stuck_ticks > STUCK_SEC/0.05 and abs(w) < 0.3:
+                return 0.0, W_UNSTICK*freer_side(scan)
             return 0.0, w
+        self.stuck_ticks = 0
         v = min(v, V_MAX*min(1.0, (clearance-STOP_DIST)/(SLOW_DIST-STOP_DIST)))
         v = min(v, GOAL_SLOW_GAIN*goal_dist)
         v = max(v, V_MIN)
+        if side < SIDE_SLOW_DIST:
+            v = min(v, max(V_TIGHT, SIDE_SLOW_GAIN*(side-SIDE_STOP_DIST)))
         v = min(v, self.last_v + ACCEL_STEP)
         v = max(0.0, min(V_MAX, v))
         self.last_v = v
