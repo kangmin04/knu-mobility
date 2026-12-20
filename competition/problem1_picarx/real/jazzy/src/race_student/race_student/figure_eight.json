@@ -6,12 +6,12 @@
   "camera_roll_deg": 4.2,
   "ground_view": {
     "far_m": 0.85,
-    "near_m": 0.5,
-    "half_width_m": 0.25
+    "near_m": 0.25,
+    "half_width_m": 0.35
   },
-  "lookahead_m": 0.7,
+  "lookahead_m": 0.55,
   "lane": {
-    "black_max": 130,
+    "black_max": 175,
     "bev_top": 0.3333333333,
     "bev_bottom": 0.5833333333,
     "bev_top_half_width": 0.1,
@@ -19,22 +19,51 @@
     "lane_width_cm": 30.0,
     "bev_src_points": [
       [
-        0.1578,
-        -0.028
+        0.0211,
+        -0.0392
       ],
       [
-        0.9138,
-        0.0342
+        1.0814,
+        0.048
       ],
       [
-        1.2871,
-        0.2181
+        4.5809,
+        1.3322
       ],
       [
-        -0.1559,
-        0.0764
+        -1.6689,
+        0.3361
       ]
     ]
   },
-  "track_max_forward_m": 0.8
+  "track_max_forward_m": 0.8,
+  "steering_gain": 1.4,
+  "lost_recover_frames": 40,
+  "lost_recover_angle_deg": 10.0,
+  "lost_recover_power": 23.0,
+  "power_straight": 30.0,
+  "power_min": 23.0,
+  "opposite_fallback": true,
+  "lost_recover_min_slope": -99.0,
+  "blob_kernel_px": 35,
+  "cusp_break_px": 4,
+  "red_band_top_ratio": 0.45,
+  "red_min_area_ratio": 0.02,
+  "red_min_width_ratio": 0.3,
+  "red_center_ratio": 0.4,
+  "min_track_pixels": 120,
+  "lost_recover_hold_frames": 8,
+  "steering_gain_left": 1.5,
+  "switch_follow_frames": 60,
+  "boundary_min_side_m": 0.05,
+  "opposite_lane_half_m": 0.15,
+  "opposite_max_loopside_m": 0.02,
+  "boundary_min_side_turning_m": 0.1,
+  "turning_deg": 10.0,
+  "boundary_max_start_m": 0.15,
+  "switch_recover_angle_deg": 16.0,
+  "on_line_fallback_m": 0.05,
+  "thin_kernel_px": 3,
+  "max_track_slope": 1.4,
+  "lost_recover_angle_left_deg": 14.0
 }
